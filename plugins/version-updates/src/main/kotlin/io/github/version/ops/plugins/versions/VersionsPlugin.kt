@@ -1,0 +1,24 @@
+package io.github.version.ops.plugins.versions
+
+import io.github.version.ops.plugins.versions.extensions.VersionsExtension
+import org.gradle.api.Plugin
+import org.gradle.api.Project
+
+@Suppress("Unused")
+class VersionsPlugin : Plugin<Project> {
+    override fun apply(project: Project) {
+        val extension = project.extensions.create("updateDependencies", VersionsExtension::class.java)
+
+        project.tasks.register("updateDependencies", UpdateVersionsTask::class.java) { task ->
+            task.group = "version-ops"
+            task.description = "report and update versions contained in the toml file"
+            task.updateConventions(extension)
+            task.tomlFiles.setFrom(extension.tomlFiles)
+            task.gradleProperties.set(extension.gradleProperties)
+            task.outputs.upToDateWhen { false }
+        }
+    }
+}
+
+
+
