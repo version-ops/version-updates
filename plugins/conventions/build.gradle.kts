@@ -21,9 +21,9 @@ gradlePlugin {
         id = "version-ops-conventions"
         implementationClass = "io.github.version.ops.plugins.conventions.ConventionsPlugin"
     }
-    plugins.create("version-ops-settings-conventions") {
-        id = "version-ops-settings-conventions"
-        implementationClass = "io.github.version.ops.plugins.conventions.ConventionsSettingsPlugin"
+    plugins.create("version-ops-project-conventions") {
+        id = "version-ops-project-conventions"
+        implementationClass = "io.github.version.ops.plugins.conventions.ConventionProjectPlugin"
     }
 }
 

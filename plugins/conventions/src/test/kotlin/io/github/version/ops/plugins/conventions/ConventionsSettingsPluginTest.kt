@@ -79,7 +79,7 @@ class ConventionsSettingsPluginTest : FunSpec({
                 }
             } as Settings
 
-            val plugin = ConventionsSettingsPlugin()
+            val plugin = ConventionsPlugin()
             plugin.apply(settings)
 
             settingsEvaluatedAction?.execute(settings)
@@ -156,7 +156,7 @@ class ConventionsSettingsPluginTest : FunSpec({
                 }
             } as Settings
 
-            val plugin = ConventionsSettingsPlugin()
+            val plugin = ConventionsPlugin()
             plugin.apply(settings)
 
             settingsEvaluatedAction?.execute(settings)
@@ -233,7 +233,7 @@ class ConventionsSettingsPluginTest : FunSpec({
                 }
             } as Settings
 
-            val plugin = ConventionsSettingsPlugin()
+            val plugin = ConventionsPlugin()
             plugin.apply(settings)
 
             val ext = settings.extensions.getByType(ConventionsSettingsExtension::class.java)

@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "conventions"
+rootProject.name = "version-ops-conventions-build"

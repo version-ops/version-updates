@@ -1,102 +1,51 @@
 package io.github.version.ops.plugins.conventions
 
-import io.github.version.ops.plugins.conventions.extensions.ConventionsExtension
+import io.github.version.ops.plugins.conventions.extensions.ConventionsSettingsExtension
 import org.gradle.api.Plugin
-import org.gradle.api.Project
-import org.gradle.api.plugins.JavaPlugin
-import org.gradle.api.plugins.JavaPluginExtension
-import org.gradle.api.tasks.testing.Test
-import org.gradle.language.base.plugins.LifecycleBasePlugin
-import org.gradle.plugin.devel.GradlePluginDevelopmentExtension
-import org.gradle.plugins.ide.idea.model.IdeaModel
+import org.gradle.api.initialization.Settings
+import org.gradle.api.initialization.ProjectDescriptor
 
 @Suppress("Unused")
-class ConventionsPlugin : Plugin<Project> {
-    override fun apply(project: Project) {
-        val extension = project.extensions.findByType(ConventionsExtension::class.java)
-            ?: project.extensions.create("conventions", ConventionsExtension::class.java)
+class ConventionsPlugin : Plugin<Settings> {
+    override fun apply(settings: Settings) {
+        val extension = settings.extensions.findByType(ConventionsSettingsExtension::class.java)
+            ?: settings.extensions.create("conventions", ConventionsSettingsExtension::class.java)
 
-        fun setupFunctionalTest(name: String) {
-            val javaExtension = project.extensions.getByType(JavaPluginExtension::class.java)
-            val functionalTestSourceSet = javaExtension.sourceSets.maybeCreate(name)
-
-            if (extension.createSourceDirectories.get()) {
-                functionalTestSourceSet.allSource.srcDirs.forEach { dir ->
-                    if (!dir.exists()) {
-                        dir.mkdirs()
-                    }
-                }
-            }
-
-            project.configurations.named(functionalTestSourceSet.implementationConfigurationName).configure {
-                project.configurations.findByName(JavaPlugin.TEST_IMPLEMENTATION_CONFIGURATION_NAME)?.let { testImpl ->
-                    it.extendsFrom(testImpl)
-                }
-            }
-
-            project.configurations.named(functionalTestSourceSet.runtimeOnlyConfigurationName).configure {
-                project.configurations.findByName(JavaPlugin.TEST_RUNTIME_ONLY_CONFIGURATION_NAME)?.let { testRuntime ->
-                    it.extendsFrom(testRuntime)
-                }
-            }
-
-            if (project.tasks.findByName(name) == null) {
-                val testFunctionalTask = project.tasks.register(name, Test::class.java) { task ->
-                    task.group = LifecycleBasePlugin.VERIFICATION_GROUP
-                    task.description = "Runs the functional tests."
-                    task.testClassesDirs = functionalTestSourceSet.output.classesDirs
-                    task.classpath = functionalTestSourceSet.runtimeClasspath
-                }
-
-                project.tasks.matching { it.name == LifecycleBasePlugin.CHECK_TASK_NAME }.configureEach { checkTask ->
-                    checkTask.dependsOn(testFunctionalTask)
-                }
-            }
-
-            project.pluginManager.withPlugin("java-gradle-plugin") {
-                val gradlePlugin = project.extensions.findByType(GradlePluginDevelopmentExtension::class.java)
-                gradlePlugin?.testSourceSets(functionalTestSourceSet)
-            }
-
-            if (extension.configureIdea.get()) {
-                project.pluginManager.apply("idea")
-                project.pluginManager.withPlugin("idea") {
-                    val idea = project.extensions.findByType(IdeaModel::class.java)
-                    idea?.module?.testSources?.from(functionalTestSourceSet.allSource.srcDirs)
-                    idea?.module?.testResources?.from(functionalTestSourceSet.resources.srcDirs)
-                }
+        settings.gradle.settingsEvaluated {
+            if (extension.applyKtsBuildFileNames.get()) {
+                applyBuildFileNames(settings.rootProject)
             }
         }
 
-        // Only set up conventions when java (or kotlin-jvm / java-library) plugin is applied
-        project.pluginManager.withPlugin("java") {
-            // Configure all Test tasks to use JUnit Platform if enabled
-            project.tasks.withType(Test::class.java).configureEach { task ->
-                if (extension.useJUnitPlatform.get()) {
-                    task.useJUnitPlatform()
-                }
-            }
+        settings.gradle.allprojects { project ->
+            project.pluginManager.apply(ConventionProjectPlugin::class.java)
+        }
+    }
 
-            // Apply for default name ("testFunctional") immediately if enabled
-            if (extension.enableFunctionalTestSourceSet.get()) {
-                setupFunctionalTest("testFunctional")
-            }
+    private fun applyBuildFileNames(projectDescriptor: ProjectDescriptor) {
+        projectDescriptor.children.forEach { subproject ->
+            val ktsName = "${subproject.name}.gradle.kts"
+            val groovyName = "${subproject.name}.gradle"
 
-            project.afterEvaluate {
-                if (extension.useJUnitPlatform.get()) {
-                    project.dependencies.add(
-                        JavaPlugin.TEST_RUNTIME_ONLY_CONFIGURATION_NAME,
-                        "org.junit.platform:junit-platform-launcher"
+            val ktsFile = subproject.projectDir.resolve(ktsName)
+            val groovyFile = subproject.projectDir.resolve(groovyName)
+            val defaultKtsFile = subproject.projectDir.resolve("build.gradle.kts")
+            val defaultGroovyFile = subproject.projectDir.resolve("build.gradle")
+
+            when {
+                ktsFile.exists() -> subproject.buildFileName = ktsName
+                groovyFile.exists() -> subproject.buildFileName = groovyName
+                defaultKtsFile.exists() -> subproject.buildFileName = "build.gradle.kts"
+                defaultGroovyFile.exists() -> subproject.buildFileName = "build.gradle"
+                subproject.children.isNotEmpty() -> { /* Parent container folder like :plugins */ }
+                else -> {
+                    System.err.println(
+                        "WARNING: Neither '$ktsName', '$groovyName', 'build.gradle.kts', nor 'build.gradle' found in subproject '${subproject.name}' (${subproject.projectDir})"
                     )
                 }
-
-                if (extension.enableFunctionalTestSourceSet.get()) {
-                    val configuredName = extension.functionalTestName.get()
-                    if (configuredName != "testFunctional") {
-                        setupFunctionalTest(configuredName)
-                    }
-                }
             }
+
+            applyBuildFileNames(subproject)
         }
     }
 }

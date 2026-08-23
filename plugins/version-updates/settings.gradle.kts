@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "version-updates"
+rootProject.name = "version-ops-updates-build"

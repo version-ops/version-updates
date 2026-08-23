@@ -16,7 +16,7 @@ class ConventionsPluginTest : FunSpec({
     test("plugin creates testFunctional source set and task when java plugin applied") {
         val project = ProjectBuilder.builder().build()
         project.plugins.apply("java")
-        project.plugins.apply("version-ops-conventions")
+        project.plugins.apply("version-ops-project-conventions")
         (project as org.gradle.api.internal.project.ProjectInternal).evaluate()
 
         val javaExtension = project.extensions.getByType(JavaPluginExtension::class.java)
@@ -42,7 +42,7 @@ class ConventionsPluginTest : FunSpec({
     test("check task depends on testFunctional") {
         val project = ProjectBuilder.builder().build()
         project.plugins.apply("java")
-        project.plugins.apply("version-ops-conventions")
+        project.plugins.apply("version-ops-project-conventions")
         (project as org.gradle.api.internal.project.ProjectInternal).evaluate()
 
         val checkTask = project.tasks.getByName(LifecycleBasePlugin.CHECK_TASK_NAME)
@@ -54,7 +54,7 @@ class ConventionsPluginTest : FunSpec({
         val project = ProjectBuilder.builder().build()
         project.plugins.apply("java")
         project.plugins.apply("java-gradle-plugin")
-        project.plugins.apply("version-ops-conventions")
+        project.plugins.apply("version-ops-project-conventions")
         (project as org.gradle.api.internal.project.ProjectInternal).evaluate()
 
         val gradlePlugin = project.extensions.getByType(GradlePluginDevelopmentExtension::class.java)
@@ -68,7 +68,7 @@ class ConventionsPluginTest : FunSpec({
         val project = ProjectBuilder.builder().build()
         project.plugins.apply("java")
         project.plugins.apply("idea")
-        project.plugins.apply("version-ops-conventions")
+        project.plugins.apply("version-ops-project-conventions")
         (project as org.gradle.api.internal.project.ProjectInternal).evaluate()
 
         val idea = project.extensions.getByType(IdeaModel::class.java)
@@ -83,7 +83,7 @@ class ConventionsPluginTest : FunSpec({
     test("supports custom functionalTestName via versionOps extension") {
         val project = ProjectBuilder.builder().build()
         project.plugins.apply("java")
-        project.plugins.apply("version-ops-conventions")
+        project.plugins.apply("version-ops-project-conventions")
 
         val extension = project.extensions.getByType(io.github.version.ops.plugins.conventions.extensions.ConventionsExtension::class.java)
         extension.functionalTestName.set("testFunctionalCustom")
@@ -101,7 +101,7 @@ class ConventionsPluginTest : FunSpec({
     test("automatically adds junit-platform-launcher dependency when useJUnitPlatform is true") {
         val project = ProjectBuilder.builder().build()
         project.plugins.apply("java")
-        project.plugins.apply("version-ops-conventions")
+        project.plugins.apply("version-ops-project-conventions")
         (project as org.gradle.api.internal.project.ProjectInternal).evaluate()
 
         val testRuntimeConfig = project.configurations.getByName("testRuntimeOnly")
@@ -112,7 +112,7 @@ class ConventionsPluginTest : FunSpec({
     test("skips junit-platform-launcher dependency when useJUnitPlatform is false") {
         val project = ProjectBuilder.builder().build()
         project.plugins.apply("java")
-        project.plugins.apply("version-ops-conventions")
+        project.plugins.apply("version-ops-project-conventions")
         val extension = project.extensions.getByType(io.github.version.ops.plugins.conventions.extensions.ConventionsExtension::class.java)
         extension.useJUnitPlatform.set(false)
 
@@ -125,7 +125,7 @@ class ConventionsPluginTest : FunSpec({
 
     test("disables functional test source set creation when enableFunctionalTestSourceSet is false") {
         val project = ProjectBuilder.builder().build()
-        project.plugins.apply("version-ops-conventions")
+        project.plugins.apply("version-ops-project-conventions")
         val extension = project.extensions.getByType(io.github.version.ops.plugins.conventions.extensions.ConventionsExtension::class.java)
         extension.enableFunctionalTestSourceSet.set(false)
         project.plugins.apply("java")
@@ -141,7 +141,7 @@ class ConventionsPluginTest : FunSpec({
         try {
             val project = ProjectBuilder.builder().withProjectDir(tempDir).build()
             project.plugins.apply("java")
-            project.plugins.apply("version-ops-conventions")
+            project.plugins.apply("version-ops-project-conventions")
 
             (project as org.gradle.api.internal.project.ProjectInternal).evaluate()
 
@@ -161,7 +161,7 @@ class ConventionsPluginTest : FunSpec({
                 """
                 plugins {
                     java
-                    id("version-ops-conventions")
+                    id("version-ops-project-conventions")
                 }
                 repositories {
                     mavenCentral()

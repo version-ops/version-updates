@@ -1,7 +1,7 @@
 pluginManagement {
-    includeBuild("plugins/conventions")
-    includeBuild("plugins/version-tagging")
-    includeBuild("plugins/version-updates")
+    includeBuild("plugins/conventions") { name = "included-conventions" }
+    includeBuild("plugins/version-tagging") { name = "included-version-tagging" }
+    includeBuild("plugins/version-updates") { name = "included-version-updates" }
     repositories {
         mavenLocal()
         mavenCentral()
@@ -10,18 +10,24 @@ pluginManagement {
 }
 
 plugins {
-    id("version-ops-settings-conventions")
+    id("version-ops-conventions")
     id("version-ops-tagging")
 }
 
-rootProject.name = "update-versions-plugin"
+rootProject.name = "version-plugins"
+
+include("conventions", "version-tagging", "version-updates")
+
+project(":conventions").projectDir = file("plugins/conventions")
+project(":version-tagging").projectDir = file("plugins/version-tagging")
+project(":version-updates").projectDir = file("plugins/version-updates")
 
 conventions {
     applyKtsBuildFileNames.set(true)
 }
 
-versionOps {
+versionOpsTagging {
     defaultVersion.set("0.0.0")
-    stripVPrefix.set(true)
+    strictSemVer.set(true)
     logVersion.set(true)
 }

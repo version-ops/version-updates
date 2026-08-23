@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "version-tagging"
+rootProject.name = "version-ops-tagging-build"
