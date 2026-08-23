@@ -33,5 +33,4 @@ class UpdateDependenciesTaskTest : FunSpec({
 
         task.run()
     }
-
 })

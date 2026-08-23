@@ -2,7 +2,6 @@ pluginManagement {
     includeBuild("plugins/conventions")
     includeBuild("plugins/version-tagging")
     repositories {
-        maven { url = uri("/Users/kurtg/work/m2/repository") }
         mavenLocal()
         mavenCentral()
         gradlePluginPortal()
