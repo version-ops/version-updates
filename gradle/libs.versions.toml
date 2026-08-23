@@ -1,0 +1,31 @@
+[versions]
+
+kotlin = "2.3.21"
+kotest = "6.2.3"
+kotlinLogging = "8.0.4"
+
+slf4j = "2.0.18"
+
+jgit = "6.9.0.202403050737-r"
+
+vOpsKandy = "0.3.0-SNAPSHOT"
+vOpsSemVer = "0.2.0-SNAPSHOT"
+
+[libraries]
+
+jgit = { module = "org.eclipse.jgit:org.eclipse.jgit", version.ref = "jgit" }
+kotest-assertions-core = { module = "io.kotest:kotest-assertions-core", version.ref = "kotest"}
+kotest-runner-junit5 = { module = "io.kotest:kotest-runner-junit5", version.ref = "kotest"}
+
+kotlinLogging = { module = "io.github.oshai:kotlin-logging", version.ref = "kotlinLogging" }
+
+slf4jSimple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
+
+vOpsKandyCore =  { module = "io.github.version-ops:kandy-core", version.ref = "vOpsKandy" }
+vOpsSemVer =  { module = "io.github.version-ops:semantic-version", version.ref = "vOpsSemVer" }
+
+[bundles]
+kotest = ["kotest-assertions-core", "kotest-runner-junit5"]
+
+[plugins]
+
