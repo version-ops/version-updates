@@ -15,6 +15,9 @@ class VersionsPlugin : Plugin<Project> {
             task.group = "version-ops"
             task.description = "report and update versions contained in the toml file"
             task.updateConventions(extension)
+            task.minAgeHours.convention(extension.minAgeHours)
+            task.ignoreMaturationForRepos.convention(extension.ignoreMaturationForRepos)
+            task.bypassMaturationForKeys.convention(extension.bypassMaturationForKeys)
             task.tomlFiles.setFrom(extension.tomlFiles)
             task.gradleProperties.set(extension.gradleProperties)
             task.cacheFile.set(extension.cacheFile)

@@ -14,6 +14,9 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse.BodyHandlers
 import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import javax.xml.parsers.DocumentBuilderFactory
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
@@ -46,6 +49,15 @@ abstract class UpdateVersionsTask : DefaultTask(), Group {
     @get:Input
     abstract override val doNotUpdate: ListProperty<String>
 
+    @get:Input
+    abstract val minAgeHours: Property<Int>
+
+    @get:Input
+    abstract val ignoreMaturationForRepos: ListProperty<String>
+
+    @get:Input
+    abstract val bypassMaturationForKeys: ListProperty<String>
+
     @get:OutputFiles
     abstract val tomlFiles: ConfigurableFileCollection
 
@@ -74,6 +86,9 @@ abstract class UpdateVersionsTask : DefaultTask(), Group {
             useMinor = updateMinor.getOrElse(true),
             usePatch = updatePatch.getOrElse(true),
             usePrelease = updatePrerelease.getOrElse(false),
+            minAge = minAgeHours.getOrElse(24),
+            bypassRepos = ignoreMaturationForRepos.getOrElse(emptyList()),
+            bypassKeys = bypassMaturationForKeys.getOrElse(emptyList()),
             cache = cache,
         ).run()
 
@@ -94,6 +109,9 @@ abstract class UpdateVersionsTask : DefaultTask(), Group {
         val useMinor: Boolean,
         val usePatch: Boolean,
         val usePrelease: Boolean,
+        val minAge: Int,
+        val bypassRepos: List<String>,
+        val bypassKeys: List<String>,
         val cache: RepoCache,
     ) {
         fun run() = when {
@@ -125,7 +143,8 @@ abstract class UpdateVersionsTask : DefaultTask(), Group {
                     }
 
                     else -> {
-                        val latest = findBestUpdate(coordinate, repos, entry.currentVersion)
+                        val latestResult = findBestUpdate(tomlFile.name, entry.key, coordinate, repos, entry.currentVersion)
+                        val latest = latestResult?.first
                         when (latest) {
                             null -> {}
                             entry.currentVersion -> {
@@ -151,14 +170,20 @@ abstract class UpdateVersionsTask : DefaultTask(), Group {
         }
 
         private fun findBestUpdate(
+            tomlName: String,
+            versionKey: String,
             coordinate: Coordinate,
             repos: List<String>,
             currentVersionStr: String,
-        ): String? {
-            val allVersions = fetchAllVersionsWithCache(coordinate, repos) ?: return null
+        ): Pair<String, String>? {
+            val fetchResult = fetchAllVersionsWithCache(coordinate, repos) ?: return null
+            val allVersions = fetchResult.first
+            val sourceRepo = fetchResult.second
             val current = parseSemVer(currentVersionStr)
 
-            val candidates = allVersions
+            val isBypassed = sourceRepo.startsWith("file:") || minAge <= 0 || bypassRepos.any { sourceRepo.contains(it) } || bypassKeys.contains(versionKey)
+
+            val candidatePairs = allVersions
                 .filter { usePrelease || isStable(it) }
                 .mapNotNull { candidateStr ->
                     val candidate = parseSemVer(candidateStr)
@@ -171,15 +196,31 @@ abstract class UpdateVersionsTask : DefaultTask(), Group {
                     if (allowed) candidateStr to candidate else null
                 }
 
-            return candidates.maxWithOrNull(
+            val bestCandidatePair = candidatePairs.maxWithOrNull(
                 compareBy(
                     { it.second.major },
                     { it.second.minor },
                     { it.second.patch })
-            )?.first
+            ) ?: return null
+
+            val bestCandidateStr = bestCandidatePair.first
+
+            // Enforce maturation rules if not bypassed
+            if (!isBypassed) {
+                val lastUpdatedInstant = fetchLastUpdated(sourceRepo, coordinate)
+                if (lastUpdatedInstant != null) {
+                    val ageHours = Duration.between(lastUpdatedInstant, Instant.now()).toHours()
+                    if (ageHours < minAge) {
+                        logger.lifecycle("[$tomlName] $versionKey: ⏳ Skipping candidate $bestCandidateStr (released ${ageHours}h ago on $sourceRepo; waiting for ${minAge}h maturation)")
+                        return null
+                    }
+                }
+            }
+
+            return bestCandidateStr to sourceRepo
         }
 
-        private fun fetchAllVersionsWithCache(coordinate: Coordinate, repos: List<String>): List<String>? {
+        private fun fetchAllVersionsWithCache(coordinate: Coordinate, repos: List<String>): Pair<List<String>, String>? {
             val coordStr = "${coordinate.group}:${coordinate.artifact}"
 
             if (cache.misses.contains(coordStr)) {
@@ -192,7 +233,7 @@ abstract class UpdateVersionsTask : DefaultTask(), Group {
                 val versions = fetchVersions(cachedRepo, coordinate)
                 if (!versions.isNullOrEmpty()) {
                     logger.debug("[$coordStr] Hit cache match at $cachedRepo")
-                    return versions
+                    return versions to cachedRepo
                 } else {
                     cache.hits.remove(coordStr)
                 }
@@ -202,7 +243,7 @@ abstract class UpdateVersionsTask : DefaultTask(), Group {
                 val versions = fetchVersions(repo, coordinate)
                 if (!versions.isNullOrEmpty()) {
                     cache.recordHit(coordStr, repo)
-                    return versions
+                    return versions to repo
                 }
             }
 
@@ -228,6 +269,23 @@ abstract class UpdateVersionsTask : DefaultTask(), Group {
                 }
             } catch (e: Exception) {
                 logger.debug("Failed to fetch metadata from $url: ${e.message}")
+                null
+            }
+        }
+
+        private fun fetchLastUpdated(repoBaseUrl: String, coordinate: Coordinate): Instant? {
+            val url = "${repoBaseUrl.trimEnd('/')}/${coordinate.group.replace('.', '/')}/" +
+                    "${coordinate.artifact}/maven-metadata.xml"
+            return try {
+                val request = HttpRequest.newBuilder(URI.create(url))
+                    .GET()
+                    .timeout(Duration.ofSeconds(15))
+                    .build()
+                val response = httpClient.send(request, BodyHandlers.ofString())
+                if (response.statusCode() == 200) {
+                    parseLastUpdatedFromMetadata(response.body())
+                } else null
+            } catch (e: Exception) {
                 null
             }
         }
@@ -258,6 +316,22 @@ private fun parseVersionsFromMetadata(xml: String): List<String> {
     val doc = factory.newDocumentBuilder().parse(xml.byteInputStream())
     val nodes = doc.getElementsByTagName("version")
     return (0 until nodes.length).map { nodes.item(it).textContent.trim() }
+}
+
+private fun parseLastUpdatedFromMetadata(xml: String): Instant? {
+    return try {
+        val factory = DocumentBuilderFactory.newInstance()
+        factory.isNamespaceAware = false
+        val doc = factory.newDocumentBuilder().parse(xml.byteInputStream())
+        val nodes = doc.getElementsByTagName("lastUpdated")
+        if (nodes.length > 0) {
+            val text = nodes.item(0).textContent.trim()
+            val formatter = DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(ZoneOffset.UTC)
+            Instant.from(formatter.parse(text))
+        } else null
+    } catch (e: Exception) {
+        null
+    }
 }
 
 private fun isStable(version: String): Boolean {
