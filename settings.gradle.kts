@@ -1,22 +1,31 @@
 pluginManagement {
-    includeBuild("plugins/functional-test")
+    includeBuild("plugins/conventions")
+    includeBuild("plugins/version-tagging")
     repositories {
-        gradlePluginPortal()
+        maven { url = uri("/Users/kurtg/work/m2/repository") }
+        mavenLocal()
         mavenCentral()
+        gradlePluginPortal()
     }
 }
 
+plugins {
+    id("version-ops-settings-conventions")
+    id("version-ops-tagging")
+}
+
 rootProject.name = "update-versions-plugin"
+
 include(
     "plugins:version-updates",
 )
 
-fun ProjectDescriptor.applyGradleKtsBuildFileNames() {
-    children.forEach { subproject ->
-        subproject.buildFileName = "${subproject.name}.gradle.kts"
-        subproject.applyGradleKtsBuildFileNames()
-    }
+conventions {
+    applyKtsBuildFileNames.set(true)
 }
 
-rootProject.applyGradleKtsBuildFileNames()
-
+versionOps {
+    defaultVersion.set("0.0.0")
+    stripVPrefix.set(true)
+    logVersion.set(true)
+}

@@ -3,7 +3,6 @@ plugins {
     `maven-publish`
     kotlin("jvm")
     idea
-    id("version-ops-functional-test")
 }
 
 dependencies {

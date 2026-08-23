@@ -7,7 +7,8 @@ import org.gradle.api.Project
 @Suppress("Unused")
 class VersionsPlugin : Plugin<Project> {
     override fun apply(project: Project) {
-        val extension = project.extensions.create("updateDependencies", VersionsExtension::class.java)
+        val extension = project.extensions.findByType(VersionsExtension::class.java)
+            ?: project.extensions.create("versionOps", VersionsExtension::class.java)
 
         project.tasks.register("updateDependencies", UpdateVersionsTask::class.java) { task ->
             task.group = "version-ops"

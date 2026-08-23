@@ -2,7 +2,7 @@ plugins {
     id("version-ops-updates")
 }
 
-updateDependencies {
+versionOps {
 
     updateMajor = "true"
 
