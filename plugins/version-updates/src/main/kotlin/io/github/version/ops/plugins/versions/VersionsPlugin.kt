@@ -3,6 +3,7 @@ package io.github.version.ops.plugins.versions
 import io.github.version.ops.plugins.versions.extensions.VersionsExtension
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.tasks.Delete
 
 @Suppress("Unused")
 class VersionsPlugin : Plugin<Project> {
@@ -16,10 +17,14 @@ class VersionsPlugin : Plugin<Project> {
             task.updateConventions(extension)
             task.tomlFiles.setFrom(extension.tomlFiles)
             task.gradleProperties.set(extension.gradleProperties)
+            task.cacheFile.set(extension.cacheFile)
             task.outputs.upToDateWhen { false }
+        }
+
+        project.tasks.register("cleanVersionCache", Delete::class.java) { task ->
+            task.group = "version-ops"
+            task.description = "Deletes the repository hit/miss cache file."
+            task.delete(extension.cacheFile)
         }
     }
 }
-
-
-

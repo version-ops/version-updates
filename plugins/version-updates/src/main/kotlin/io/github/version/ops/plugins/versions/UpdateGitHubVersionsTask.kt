@@ -5,6 +5,7 @@ import io.github.version.ops.kandy.Maybe.Empty
 import io.github.version.ops.kandy.Maybe.Some
 import io.github.version.ops.plugins.versions.extensions.Group
 import io.github.version.ops.plugins.versions.util.Coordinate
+import io.github.version.ops.plugins.versions.util.RepoCache
 import io.github.version.ops.plugins.versions.util.TomlCatalog
 import java.io.File
 import java.net.URI
@@ -15,26 +16,15 @@ import java.time.Duration
 import javax.xml.parsers.DocumentBuilderFactory
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.OutputFiles
 import org.gradle.api.tasks.TaskAction
 
-/**
- * Reads one or more Gradle version catalog TOML files, checks the configured
- * Maven-layout repositories for newer versions of each cataloged library, and
- * rewrites each catalog in place with any updates that are allowed by the
- * update* flags.
- *
- * Only \[libraries] entries are considered: the "module" (group:artifact) on a
- * library is used to resolve the group/artifact for whichever \[versions] key
- * it references via version.ref. \[plugins] entries are not resolved, since a
- * plugin id isn't a Maven coordinate.
- *
- * This assumes the common Gradle-generated catalog style of one entry per line.
- */
 @CacheableTask
 abstract class UpdateGitHubVersionsTask : DefaultTask(), Group {
     @get:Input
@@ -52,13 +42,14 @@ abstract class UpdateGitHubVersionsTask : DefaultTask(), Group {
     @get:Input
     abstract override val doNotUpdate: ListProperty<String>
 
-
     @get:OutputFiles
     abstract val tomlFiles: ConfigurableFileCollection
 
     @get:Input
     abstract val artifactRepos: ListProperty<String>
 
+    @get:OutputFile
+    abstract val cacheFile: RegularFileProperty
 
     private val httpClient: HttpClient by lazy {
         HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build()
@@ -66,22 +57,27 @@ abstract class UpdateGitHubVersionsTask : DefaultTask(), Group {
 
     @TaskAction
     fun run() {
+        val mavenRepos = artifactRepos.getOrElse(emptyList())
+        val cacheFileTarget = cacheFile.get().asFile
+        val cache = RepoCache(cacheFileTarget, mavenRepos, logger)
+
         Processor(
-            repos = artifactRepos.getOrElse(emptyList()),
+            repos = mavenRepos,
             tomls = tomlFiles.files.toList(),
             useMajor = updateMajor.getOrElse(false),
             useMinor = updateMinor.getOrElse(true),
             usePatch = updatePatch.getOrElse(true),
             allowPrelease = updatePrerelease.getOrElse(false),
+            cache = cache,
         ).run()
+
+        cache.save()
     }
 
     private data class SemVer(val major: Int, val minor: Int, val patch: Int)
 
     enum class BumpLevel {
         PATCH, MINOR, MAJOR
-
-
     }
 
     private inner class Processor(
@@ -91,8 +87,8 @@ abstract class UpdateGitHubVersionsTask : DefaultTask(), Group {
         val useMinor: Boolean,
         val usePatch: Boolean,
         val allowPrelease: Boolean,
+        val cache: RepoCache,
     ) {
-
         fun run() = when {
             repos.isEmpty() ->
                 logger.warn("No artifactRepos configured on the updateVersions extension; skipping version check.")
@@ -100,7 +96,7 @@ abstract class UpdateGitHubVersionsTask : DefaultTask(), Group {
             tomls.isEmpty() ->
                 logger.warn("No tomlFiles configured on the updateVersions extension; skipping version check.")
 
-            else -> tomlFiles.map {
+            else -> tomls.forEach {
                 when {
                     it.exists() -> processToml(it)
                     else -> logger.warn("Toml file does not exist: $it")
@@ -109,7 +105,6 @@ abstract class UpdateGitHubVersionsTask : DefaultTask(), Group {
         }
 
         private fun processToml(tomlFile: File) {
-
             val lines = tomlFile.readLines().toMutableList()
             val catalog = TomlCatalog.parse(lines)
             var changed = false
@@ -118,7 +113,7 @@ abstract class UpdateGitHubVersionsTask : DefaultTask(), Group {
                 val coordinate = catalog.coordinatesByVersionKey[entry.key]
                 when {
                     coordinate == null -> {
-                        // TODO: add to skipped file
+                        cache.recordUnmappedKey(entry.key)
                         logger.debug("[${tomlFile.name}] No library in [libraries] references version '${entry.key}' via version.ref; skipping.")
                     }
 
@@ -147,7 +142,7 @@ abstract class UpdateGitHubVersionsTask : DefaultTask(), Group {
             repos: List<String>,
             currentVersionStr: String,
         ): String? {
-            val allVersions = fetchAllVersions(repos, coordinate) ?: return null
+            val allVersions = fetchAllVersionsWithCache(coordinate, repos) ?: return null
             val current = parseSemVer(currentVersionStr)
 
             val candidates = allVersions
@@ -171,15 +166,36 @@ abstract class UpdateGitHubVersionsTask : DefaultTask(), Group {
             )?.first
         }
 
-        private fun fetchAllVersions(repos: List<String>, coordinate: Coordinate): List<String>? =
-            repos.until { repo ->
-                fetchVersions(repo, coordinate).let {
-                    when {
-                        it.isNullOrEmpty() -> Empty
-                        else -> Some(it)
-                    }
+        private fun fetchAllVersionsWithCache(coordinate: Coordinate, repos: List<String>): List<String>? {
+            val coordStr = "${coordinate.group}:${coordinate.artifact}"
+
+            if (cache.misses.contains(coordStr)) {
+                logger.debug("[$coordStr] Cached as miss; skipping repository check.")
+                return null
+            }
+
+            val cachedRepo = cache.hits[coordStr]
+            if (cachedRepo != null && repos.contains(cachedRepo)) {
+                val versions = fetchVersions(cachedRepo, coordinate)
+                if (!versions.isNullOrEmpty()) {
+                    logger.debug("[$coordStr] Hit cache match at $cachedRepo")
+                    return versions
+                } else {
+                    cache.hits.remove(coordStr)
                 }
-            }.getOrNull()
+            }
+
+            for (repo in repos) {
+                val versions = fetchVersions(repo, coordinate)
+                if (!versions.isNullOrEmpty()) {
+                    cache.recordHit(coordStr, repo)
+                    return versions
+                }
+            }
+
+            cache.recordMiss(coordStr)
+            return null
+        }
 
         private fun fetchVersions(repoBaseUrl: String, coordinate: Coordinate): List<String>? {
             val url = "${repoBaseUrl.trimEnd('/')}/${coordinate.group.replace('.', '/')}/" +

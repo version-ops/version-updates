@@ -24,6 +24,7 @@ abstract class VersionsExtension @Inject constructor(
     abstract val tomlFiles: ConfigurableFileCollection
     abstract val gradleProperties: RegularFileProperty
     abstract val gitProperties: RegularFileProperty
+    abstract val cacheFile: RegularFileProperty
 
     /** Configured version update groups. */
     val github: NamedDomainObjectContainer<GitHubExtension> = objects.domainObjectContainer(GitHubExtension::class.java)
@@ -38,5 +39,6 @@ abstract class VersionsExtension @Inject constructor(
 
         tomlFiles.from(layout.projectDirectory.file("gradle/libs.versions.toml"))
         gradleProperties.convention(layout.projectDirectory.file("gradle.properties"))
+        cacheFile.convention(layout.projectDirectory.file(".gradle/version-ops/repo-cache.yml"))
     }
 }

@@ -1,6 +1,7 @@
 pluginManagement {
     includeBuild("plugins/conventions")
     includeBuild("plugins/version-tagging")
+    includeBuild("plugins/version-updates")
     repositories {
         mavenLocal()
         mavenCentral()
@@ -14,10 +15,6 @@ plugins {
 }
 
 rootProject.name = "update-versions-plugin"
-
-include(
-    "plugins:version-updates",
-)
 
 conventions {
     applyKtsBuildFileNames.set(true)

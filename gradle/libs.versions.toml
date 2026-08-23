@@ -1,12 +1,12 @@
 [versions]
 
 kotlin = "2.3.21"
-kotest = "6.2.3"
+kotest = "6.2.4"
 kotlinLogging = "8.0.4"
 
 slf4j = "2.0.18"
 
-jgit = "6.9.0.202403050737-r"
+jgit = "6.10.1.202505221210-r"
 
 vOpsKandy = "0.3.0-SNAPSHOT"
 vOpsSemVer = "0.2.0-SNAPSHOT"

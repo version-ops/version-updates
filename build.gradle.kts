@@ -1,4 +1,5 @@
 plugins {
+    id("version-ops-updates")
     kotlin("jvm") version libs.versions.kotlin.get()
 }
 
@@ -10,4 +11,8 @@ allprojects {
         mavenLocal()
         mavenCentral()
     }
+}
+
+versionOps {
+    tomlFiles.setFrom(file("gradle/libs.versions.toml"))
 }
