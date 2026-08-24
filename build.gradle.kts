@@ -5,7 +5,6 @@ plugins {
     idea
 }
 
-version = "0.1.0-SNAPSHOT"
 group = "io.github.version-ops"
 
 versionOpsConventions {
