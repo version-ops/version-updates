@@ -1,6 +1,4 @@
 pluginManagement {
-    includeBuild("plugins/conventions")
-    includeBuild("plugins/version-tagging")
     repositories {
         mavenLocal()
         mavenCentral()
@@ -9,22 +7,14 @@ pluginManagement {
 }
 
 plugins {
-    id("version-ops-settings-conventions")
-    id("version-ops-tagging")
+    id("version-ops-conventions") version "0.1.0-SNAPSHOT"
 }
 
-rootProject.name = "update-versions-plugin"
-
-include(
-    "plugins:version-updates",
-)
-
-conventions {
-    applyKtsBuildFileNames.set(true)
+dependencyResolutionManagement {
+    repositories {
+        mavenLocal()
+        mavenCentral()
+    }
 }
 
-versionOps {
-    defaultVersion.set("0.0.0")
-    stripVPrefix.set(true)
-    logVersion.set(true)
-}
+rootProject.name = "version-updates"
